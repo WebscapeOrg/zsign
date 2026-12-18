@@ -99,6 +99,26 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 	};
 	
 	findAllBundles(strFolder);
+
+	if (!entitlements.empty()) {
+		size_t targets = 1;
+		if (!entitlements.count(strFolder)) {
+			ZLog::ErrorV("Missing root entitlements for %s\n", strFolder.c_str());
+			return false;
+		}
+		for (const auto& path : allBundles) {
+			if (!ZFile::IsPathSuffix(path, ".app") && !ZFile::IsPathSuffix(path, ".appex")) continue;
+			if (!entitlements.count(path)) {
+				ZLog::ErrorV("Missing entitlements for %s\n", path.c_str());
+				return false;
+			}
+			++targets;
+		}
+		if (targets != entitlements.size()) {
+			ZLog::Error("Entitlements supplied for an unknown target\n");
+			return false;
+		}
+	}
 	
 	sort(allBundles.begin(), allBundles.end(), [](const string& a, const string& b) {
 		size_t depthA = count(a.begin(), a.end(), '/');
@@ -111,6 +131,8 @@ bool ZBundle::GetObjectsToSign(const string& strFolder, jvalue& jvInfo)
 		jvalue jvNode;
 		if (GetSignFolderInfo(bundlePath, jvNode)) {
 			jvInfo["folders"].push_back(jvNode);
+		} else if (!entitlements.empty() && (ZFile::IsPathSuffix(bundlePath, ".app") || ZFile::IsPathSuffix(bundlePath, ".appex"))) {
+			return false;
 		}
 	}
 	
@@ -305,6 +327,11 @@ bool ZBundle::SignNode(jvalue& jvNode)
 	if ("/" != strFolder) {
 		strBaseFolder += "/";
 		strBaseFolder += strFolder;
+	}
+
+	if (!entitlements.empty()) {
+		auto entry = entitlements.find(strBaseFolder);
+		m_pSignAsset->m_strEntitleData = entry == entitlements.end() ? string() : entry->second;
 	}
 
 	string strExePath = strBaseFolder + "/" + strBundleExe;
@@ -503,7 +530,7 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 							bool bWeakInject,
 							bool bEnableCache)
 {
-	m_bForceSign = bForce;
+	m_bForceSign = bForce || !entitlements.empty();
 	m_pSignAsset = pSignAsset;
 	m_bWeakInject = bWeakInject;
 	if (NULL == m_pSignAsset) {

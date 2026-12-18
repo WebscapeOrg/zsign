@@ -19,7 +19,8 @@ static void print_ssl_err(char **exception, const char *reason) {
              ERR_reason_error_string(last_error));
 }
 
-int zsign_sign(
+template<bool per_bundle>
+static int sign_bundles(
     const char *app_directory,
     const void *cert_data,
     size_t cert_len,
@@ -34,6 +35,29 @@ int zsign_sign(
     bool success;
 
     progress(progressContext, -1);
+
+    if (!num_entitlements || !entitlements || !entitlements[0].data) {
+        *exception = strdup("Missing entitlements");
+        return -1;
+    }
+    ZBundle bundle;
+    char root[PATH_MAX];
+    if (per_bundle) {
+        if (!realpath(app_directory, root)) {
+            *exception = strdup("Invalid app directory");
+            return -1;
+        }
+        app_directory = root;
+        for (size_t i = 0; i < num_entitlements; ++i) {
+            const auto &entry = entitlements[i];
+            char path[PATH_MAX];
+            if (!entry.len || !entry.data || !realpath(entry.bundle_path, path) || !bundle.entitlements.emplace(path,
+                    string(static_cast<const char *>(entry.data), entry.len)).second) {
+                *exception = strdup("Invalid path, empty or duplicate bundle entitlements");
+                return -1;
+            }
+        }
+    }
 
     EVP_PKEY *pkey = NULL;
     X509 *cert = NULL;
@@ -63,10 +87,9 @@ int zsign_sign(
     }
 
     ZSignAsset asset;
-    // TODO: Use diff ents for diff products
     success = asset.Init(
         cert, pkey, "",
-        string(static_cast<const char *>(entitlements[0].data), entitlements[0].len),
+        per_bundle ? string() : string(static_cast<const char *>(entitlements[0].data), entitlements[0].len),
         is_adhoc, false, false
     );
     if (!success) {
@@ -76,7 +99,6 @@ int zsign_sign(
         return -1;
     }
 
-    ZBundle bundle;
     success = bundle.SignFolder(&asset, app_directory, "", "", "", std::vector<string>(), true, false, false);
 
     EVP_PKEY_free(pkey);
@@ -88,6 +110,22 @@ int zsign_sign(
     }
 
     return 0;
+}
+
+int zsign_sign(
+    const char *app_directory,
+    const void *cert_data,
+    size_t cert_len,
+    const void *private_key_data,
+    size_t private_key_len,
+    const entitlements_data_t *entitlements,
+    size_t num_entitlements,
+    void (*progress)(const void *, double),
+    const void *progressContext,
+    char **exception
+) {
+    return sign_bundles<false>(app_directory, cert_data, cert_len, private_key_data, private_key_len,
+                               entitlements, num_entitlements, progress, progressContext, exception);
 }
 
 void *zsign_analyze(const char *path, size_t *out_len, char **exception) {
@@ -120,4 +158,5 @@ void *zsign_analyze(const char *path, size_t *out_len, char **exception) {
 __attribute__((constructor)) static void ctor() {
     ZLog::SetLogLever(ZLog::eLogType::E_ERROR);
     add_signer("zsign", zsign_sign, zsign_analyze);
+    add_signer("zsign-per-bundle", sign_bundles<true>, zsign_analyze);
 }

@@ -384,7 +384,7 @@ bool ZArchO::BuildCodeSignature(ZSignAsset* pSignAsset,
 		}
 	}
 
-	if (NULL != strstr(strEntitlementsSlot.data() + 8, "<key>get-task-allow</key>")) {
+	if (strEntitlementsSlot.find("<key>get-task-allow</key>", 8) != string::npos) {
 		// TODO: Check if get-task-allow is actually set to true
 		uExecSegFlags |= CS_EXECSEG_MAIN_BINARY | CS_EXECSEG_ALLOW_UNSIGNED;
 	}

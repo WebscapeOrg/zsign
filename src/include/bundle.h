@@ -3,11 +3,13 @@
 #include "common/json.h"
 #include "openssl.h"
 #include <vector>
+#include <map>
 
 class ZBundle
 {
 public:
 	ZBundle();
+	std::map<string, string> entitlements;
 
 public:
 	bool SignFolder(ZSignAsset* pSignAsset,
