@@ -239,7 +239,9 @@ bool ZMachO::ReallocCodeSignSpace()
 				return false;
 			}
 			string strPadding;
-			strPadding.append((uAlign - sSize % uAlign), 0);
+			if (i + 1 < arrArches.size()) {
+				strPadding.append((uAlign - sSize % uAlign), 0);
+			}
 
 			ZFile::AppendFile(strNewFatMachOFile.c_str(), (const char*)pData, sSize);
 			ZFile::AppendFile(strNewFatMachOFile.c_str(), strPadding);
